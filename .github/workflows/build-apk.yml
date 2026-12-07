@@ -1,0 +1,42 @@
+name: Build QTok APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Sync project files
+        run: |
+          if [ ! -f app/build.gradle ]; then
+            pip install -q gdown
+            gdown 1Vg8ZGRizbvCVzIREQvHrMtG_rpC6KWqH -O /tmp/qtok.zip
+            unzip -q -o /tmp/qtok.zip -x ".github/*"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Import QTok Android APK project [skip ci]"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compile and Release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk QTok-Trivia-Android-v1.0.0.apk
+          gh release create v1.0.0 QTok-Trivia-Android-v1.0.0.apk --title "QTok Trivia v1.0.0 (Android APK)" --notes "Juego QTok firmado listo para instalar en Android." --latest || gh release upload v1.0.0 QTok-Trivia-Android-v1.0.0.apk --clobber
